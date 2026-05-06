@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SynthScan — AI Image Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&family=Manrope:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+<div id="toastWrap" class="toast-wrap"></div>
+
+<!-- ── NAV ── -->
+<nav>
+  <div class="nav-logo">
+    <div class="cube-wrap">
+      <div class="cube">
+        <div class="cf front"></div><div class="cf back"></div>
+        <div class="cf left"></div><div class="cf right"></div>
+        <div class="cf top"></div><div class="cf bottom"></div>
+      </div>
+    </div>
+    <span class="brand-name">SynthScan</span>
+    <span class="brand-sub">/ AI Forensics</span>
+  </div>
+  <div class="server-pill" id="serverPill">
+    <span class="sdot" id="sDot"></span>
+    <span id="sLabel">checking…</span>
+  </div>
+</nav>
+
+<!-- ── CENTERED HERO + UPLOAD ── -->
+<main class="main-center">
+
+  <div class="hero-center">
+    <!-- <div class="hero-tag">Final Year Project · 2025</div> -->
+    <h1>Detect what<br/><em>eyes can't.</em></h1>
+    <p>Upload any image — our forensic pipeline tells you if it's real or AI-generated.</p>
+  </div>
+
+  <!-- Upload card (centered) -->
+  <div class="upload-card" id="uploadCard">
+    <input type="file" id="fileInput" accept="image/*" hidden/>
+
+    <!-- Drop zone -->
+    <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+      <div class="dz-rings">
+        <div class="dzr r1"></div>
+        <div class="dzr r2"></div>
+        <div class="dzr r3"></div>
+      </div>
+      <div class="dz-icon-svg">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </div>
+      <p class="dz-main">Drop image here</p>
+      <p class="dz-hint">PNG · JPG · WEBP · max 10MB</p>
+    </div>
+
+    <!-- Preview with scan overlay -->
+    <div class="preview-area" id="previewArea" style="display:none">
+      <div class="img-frame">
+        <img id="previewImg" alt="preview"/>
+        <div class="scan-overlay" id="scanOverlay">
+          <div class="scan-beam" id="scanBeam"></div>
+          <div class="scan-grid"></div>
+          <div class="corner tl"></div>
+          <div class="corner tr"></div>
+          <div class="corner bl"></div>
+          <div class="corner br"></div>
+          <div class="scan-pct" id="scanPct">0%</div>
+        </div>
+        <div class="done-badge" id="doneBadge" style="display:none">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+          Scanned
+        </div>
+      </div>
+      <div class="img-meta-bar">
+        <span id="metaName" class="meta-name"></span>
+        <span id="metaSize" class="meta-size"></span>
+        <button class="change-btn" onclick="document.getElementById('fileInput').click()">Change</button>
+      </div>
+    </div>
+
+    <button class="run-btn" id="runBtn" onclick="runAnalysis()" disabled>
+      <span>Analyse Image</span>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+    </button>
+
+    <div class="upload-hints">
+      <span>✦ Faces &amp; portraits</span>
+      <span>✦ Landscapes</span>
+      <span>✦ Illustrations</span>
+      <span>✦ DALL·E · Midjourney · SD</span>
+    </div>
+  </div>
+
+</main>
+
+<!-- ── RESULTS MODAL ── -->
+<div class="modal-bg" id="modalBg" onclick="closeModal()">
+  <div class="modal" id="modal" onclick="event.stopPropagation()">
+
+    <button class="modal-x" onclick="closeModal()">✕</button>
+
+    <!-- Scanning state (shown while API is running) -->
+    <div class="modal-scanning" id="modalScanning">
+      <div class="scanning-img-wrap">
+        <img id="modalScanImg" alt=""/>
+        <div class="modal-scan-overlay">
+          <div class="modal-scan-beam"></div>
+          <div class="modal-scan-grid"></div>
+          <div class="corner tl"></div>
+          <div class="corner tr"></div>
+          <div class="corner bl"></div>
+          <div class="corner br"></div>
+        </div>
+      </div>
+      <div class="scanning-steps" id="scanningSteps"></div>
+      <p class="scanning-label" id="scanningLabel">Initialising pipeline…</p>
+      <div class="scanning-bar"><div class="scanning-fill" id="scanningFill"></div></div>
+    </div>
+
+    <!-- Result state -->
+    <div class="modal-result" id="modalResult" style="display:none">
+
+      <!-- Left: image + verdict -->
+      <div class="mr-left">
+        <div class="mr-img-wrap">
+          <img id="modalResultImg" alt=""/>
+          <div class="mr-verdict-overlay" id="mrVerdictOverlay"></div>
+        </div>
+        <div class="mr-file-info" id="mrFileInfo"></div>
+      </div>
+
+      <!-- Right: metrics -->
+      <div class="mr-right">
+        <div class="mr-header">
+          <div class="mr-title" id="mrTitle"></div>
+          <div class="mr-chip" id="mrChip"></div>
+        </div>
+
+        <!-- Ring + bar -->
+        <div class="mr-score-row">
+          <div class="ring-wrap">
+            <svg width="88" height="88" viewBox="0 0 88 88">
+              <circle cx="44" cy="44" r="36" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="7"/>
+              <circle cx="44" cy="44" r="36" fill="none" stroke-width="7"
+                stroke-linecap="round"
+                stroke-dasharray="226" stroke-dashoffset="226"
+                id="ringArc" transform="rotate(-90 44 44)"/>
+            </svg>
+            <div class="ring-inner">
+              <div class="ring-pct" id="ringPct">0%</div>
+              <div class="ring-lbl">confidence</div>
+            </div>
+          </div>
+          <div class="mr-bar-col">
+            <div class="mr-bar-label">
+              <span>Real</span><span>AI Generated</span>
+            </div>
+            <div class="mr-bar-track">
+              <div class="mr-bar-fill" id="mrBarFill"></div>
+              <div class="mr-bar-shine"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Metrics list -->
+        <div class="mr-metrics" id="mrMetrics"></div>
+
+        <!-- Tags -->
+        <div class="mr-tags" id="mrTags"></div>
+
+        <button class="analyse-again-btn" onclick="closeModal()">← Analyse another</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<footer>
+  <span>SynthScan — AI Image Forensics Engine</span>
+  <span class="footer-r">Hybrid Transformer + Forensic Pipeline</span>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
